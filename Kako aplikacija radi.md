@@ -1,7 +1,9 @@
 # 🦈 CalorieShark - Tehnička Dokumentacija v1.0
 
 ## 1. Pregled Aplikacije
-**CalorieShark** je moderna PWA (Progressive Web App) aplikacija za "frictionless" praćenje kalorija. Cilj je omogućiti korisniku da u manje od 5 sekundi zabilježi obrok koristeći snagu **Google Gemini 1.5 Flash AI-ja**.
+**CalorieShark** je moderna PWA (Progressive Web App) aplikacija za "frictionless" praćenje kalorija. Cilj je omogućiti korisniku da u manje od 5 sekundi zabilježi obrok koristeći snagu **Google Gemini 2.5 Flash AI-ja**.
+
+> Napomena o privatnosti: slika obroka i tekstualni opis šalju se preko Google Apps Scripta na Google Gemini API radi analize. Ne pohranjuje se sama slika, samo izračunati rezultat (namirnice, kalorije, makrosi).
 
 ## 2. Ključne Funkcionalnosti
 *   **AI Vision (Kamera):** Korisnik slika tanjur -> označava bitan dio (Cropper) -> AI vraća prepoznatu hranu, kalorije i makrose (P, U, M).
@@ -20,6 +22,9 @@ Aplikacija radi na tri razine:
 *   **PWA Isolation:** Aplikacija ima strogo definiran `scope` i `ID` u manifestu kako se ne bi miješala s drugim aplikacijama na domeni `2lmf-pro.hr`.
 *   **Custom Prompting:** Gemini AI dobiva upute da se ponaša kao nutricionist i da obraća pažnju na specifična jela s Balkana (Sarma, Ćevapi, Grah).
 *   **Dynamic UI:** Koristi "Skeleton" loading ekrane i glatke animacije za premium osjećaj.
+*   **Server-side kvota:** `backend.gs` broji AI analize po korisniku i ukupno po danu (`checkQuota_`) tako da jedan korisnik ne može potrošiti zajednički Gemini limit svima. "Vision energy" munje u pregledniku ostaju kao UX prikaz.
+*   **Robusna obrada AI odgovora:** hvatanje safety-blokova i neispravnog JSON-a, jedan "repair" pokušaj, te prepoznato stanje "na slici nema hrane" (tada se korisniku vraća potrošena munja).
+*   **Confidence + porcija:** za svaku stavku AI vraća `confidence` (high/medium/low); UI to prikazuje kao oznaku i nudi brze gumbe za veličinu porcije (manja/normalna/veća) koji skaliraju gramažu.
 
 ## 5. Planirani idući koraci (Roadmap)
 *   **Fuzzy Search:** Implementacija lokalnog pretraživanja koje prepoznaje tipfelere (npr. *"Piletna"* -> *"Piletina"*).

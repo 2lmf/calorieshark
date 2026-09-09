@@ -44,14 +44,17 @@ function doPost(e) {
     const action = data.action;
 
     if (action === "analyzeMeal" || action === "analyzeImage") {
-      // Šaljemo parametre funkciji (bilo sliku, bilo tekstualni opis)
+      // Server-side dnevni limit (ne može se zaobići brisanjem localStorage-a u pregledniku)
+      checkQuota_(data.username || "Gost");
+
       const result = analyzeWithGemini({
         imageBase64: data.imageBase64,
-        textDescription: data.textDescription
+        textDescription: data.textDescription,
+        language: data.language || "hr"
       });
       return ContentService.createTextOutput(JSON.stringify({ status: "success", data: result }))
         .setMimeType(ContentService.MimeType.JSON);
-    } 
+    }
     
     if (action === "saveMeal") {
       const result = saveMealLog(data.mealData, data.userInfo, data.username);
@@ -80,37 +83,87 @@ function doPost(e) {
 }
 
 // ==========================================
+// SERVER-SIDE DNEVNI LIMIT AI ANALIZA
+// ==========================================
+// Ovo je prava zaštita zajedničke Gemini kvote - "vision energy" u pregledniku
+// se može zaobići brisanjem localStorage-a ili novim usernameom.
+const QUOTA_PER_USER_DAY = 40;   // koliko AI analiza jedan korisnik smije dnevno
+const QUOTA_GLOBAL_DAY   = 1200; // ukupni dnevni strop za sve korisnike
+
+function checkQuota_(username) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(5000);
+  } catch (e) {
+    // Ako ne dobijemo lock, radije pustimo zahtjev nego da blokiramo korisnika
+    return;
+  }
+
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const day = Utilities.formatDate(new Date(), "Europe/Zagreb", "yyyy-MM-dd");
+
+    const gKey = "q_g_" + day;
+    const gCount = Number(props.getProperty(gKey) || 0);
+    if (gCount >= QUOTA_GLOBAL_DAY) {
+      throw new Error("QUOTA_GLOBAL: dnevna AI kvota za sve korisnike je potrošena.");
+    }
+
+    const uKey = "q_" + day + "_" + String(username).toLowerCase().substring(0, 40);
+    const uCount = Number(props.getProperty(uKey) || 0);
+    if (uCount >= QUOTA_PER_USER_DAY) {
+      throw new Error("QUOTA_USER: potrošen je dnevni limit AI analiza za ovog korisnika.");
+    }
+
+    props.setProperty(gKey, String(gCount + 1));
+    props.setProperty(uKey, String(uCount + 1));
+
+    // Povremeno počisti ključeve od prethodnih dana da se Properties ne napuni
+    if (Math.random() < 0.03) {
+      const all = props.getProperties();
+      Object.keys(all).forEach(function (k) {
+        if (k.indexOf("q_") === 0 && k.indexOf(day) === -1) props.deleteProperty(k);
+      });
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ==========================================
 // GEMINI API INTEGRACIJA (VISION & TEXT)
 // ==========================================
 function analyzeWithGemini(params) {
-  const apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
-  
-  if (!apiKey) {
-    throw new Error("Nedostaje GEMINI_API_KEY u Script Properties.");
-  }
+  const nameRule = (params.language === "en")
+    ? 'Item names (the "name" field) MUST be written in ENGLISH.'
+    : 'Imena namirnica (polje "name") MORAJU biti napisana na HRVATSKOM jeziku (npr. "Pileća prsa", "Sir", "Kruh").';
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
-
-  // Specifičan JSON Prompt prema našem planu iz arhitekture
   const systemInstruction = `
     Ti si stručni nutricionist i asistent za praćenje unosa kalorija po imenu CalorieShark.
     Zadatak ti je analizirati sliku obroka, tekstualni opis obroka, ILI restoranski meni (jelovnik slikan kamerom) i prepoznati sve namirnice i jela.
     Ako korisnik uslika JELOVNIK (restoranski meni) ili tekstualno navede cijelo kompleksno jelo (npr. 'Burger s pomfrijem i cola'), moraš to jelo razbiti na logične komponente (Meso, Pecivo, Krompir, Umak) ili ga tretirati kao gotovo restoransko jelo, dajući najbolju stručnu procjenu prosječne restoranske gramaže za takvu porciju.
-    Tvoji odgovori (imena namirnica) MORAJU BITI ISKLJUČIVO NA HRVATSKOM JEZIKU (npr. "Pileća prsa", "Sir", "Kruh"). 
-    Ako ne postoji poznata hrvatska riječ, koristi englesku riječ uz kratko objašnjenje u zagradi na hrvatskom.
-    MORAŠ vratiti isključivo strogi, validni JSON format, bez markdown blokova i bez dodatnog objašnjavanja.
-    Format mora izgledati ovako:
+    ${nameRule}
+    Ako ne postoji poznata riječ na traženom jeziku, koristi englesku riječ uz kratko pojašnjenje u zagradi.
+
+    PREPOZNAVANJE NEUSPJEHA (vrlo važno):
+    Ako slika NE sadrži prepoznatljivu hranu ili piće (npr. prazan tanjur, osoba, tekst, dokument, ekran, previše mutna ili tamna slika), vrati TOČNO ovo i ništa drugo:
+    {"items": []}
+
+    Za SVAKU stavku OBAVEZNO dodaj polje "confidence" s jednom od vrijednosti:
+    - "high"   = namirnica je jasno prepoznata i procjena gramaže je pouzdana
+    - "medium" = namirnica je prepoznata, ali je gramaža gruba procjena
+    - "low"    = mutna slika, izmiješana hrana, skriveni sastojci ili čisto nagađanje
+
+    MORAŠ vratiti isključivo strogi, validni JSON, bez markdown blokova i bez dodatnog teksta.
+    Format:
     {
       "items": [
         {
-          "name": "Ime namirnice na HRVATSKOM (npr. Pečena pileća prsa s ružmarinom)",
-          "estimatedWeightG": broj g (tvoja najbolja procjena mase na slici ILI pretvaranje mase iz poslanog teksta),
-          "kcalPer100g": broj kcal,
-          "macrosPer100g": {
-            "carbs": broj,
-            "protein": broj,
-            "fat": broj
-          }
+          "name": "Ime namirnice",
+          "estimatedWeightG": broj (najbolja procjena mase na slici ILI pretvorba iz teksta),
+          "kcalPer100g": broj,
+          "confidence": "high" | "medium" | "low",
+          "macrosPer100g": { "carbs": broj, "protein": broj, "fat": broj }
         }
       ]
     }
@@ -120,12 +173,7 @@ function analyzeWithGemini(params) {
 
   if (params.imageBase64) {
     const cleanBase64 = params.imageBase64.replace(/^data:image\/(png|jpeg|webp);base64,/, "");
-    parts.push({
-      inlineData: {
-        mimeType: "image/jpeg",
-        data: cleanBase64
-      }
-    });
+    parts.push({ inlineData: { mimeType: "image/jpeg", data: cleanBase64 } });
   }
 
   if (params.textDescription) {
@@ -133,36 +181,90 @@ function analyzeWithGemini(params) {
   }
 
   const requestBody = {
-    contents: [
-      {
-        parts: parts
-      }
-    ],
+    contents: [{ parts: parts }],
     generationConfig: {
       temperature: 0.0,
       responseMimeType: "application/json" // Nativno tjera model da vrati JSON
     }
   };
 
-  const options = {
+  // Prvi pokušaj; ako JSON dođe neispravan, jedan "repair" pokušaj s oštrijom uputom
+  try {
+    return callGemini_(requestBody);
+  } catch (e1) {
+    if (String(e1).indexOf("AI_BADJSON") === -1) throw e1;
+    requestBody.contents[0].parts.push({
+      text: "PODSJETNIK: Vrati ISKLJUČIVO čisti, validan JSON objekt kako je opisano. Bez markdowna, bez komentara, bez ičega izvan JSON-a."
+    });
+    return callGemini_(requestBody);
+  }
+}
+
+// Jedan poziv na Gemini + robusna obrada odgovora
+function callGemini_(requestBody) {
+  const apiKey = PropertiesService.getScriptProperties().getProperty("GEMINI_API_KEY");
+  if (!apiKey) throw new Error("Nedostaje GEMINI_API_KEY u Script Properties.");
+
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey;
+
+  const response = UrlFetchApp.fetch(url, {
     method: "POST",
     contentType: "application/json",
     payload: JSON.stringify(requestBody),
     muteHttpExceptions: true
-  };
+  });
 
-  const response = UrlFetchApp.fetch(url, options);
-  const responseData = JSON.parse(response.getContentText());
+  const code = response.getResponseCode();
+  const raw = response.getContentText();
 
-  if (response.getResponseCode() !== 200 || responseData.error) {
-    throw new Error("Gemini API Error: " + JSON.stringify(responseData.error));
+  let responseData;
+  try {
+    responseData = JSON.parse(raw);
+  } catch (e) {
+    throw new Error("AI_EMPTY: neispravan odgovor servera (HTTP " + code + ")");
   }
 
-  // Ekstrahiranje JSON odgovora iz Geminija
-  const aiText = responseData.candidates[0].content.parts[0].text;
-  
-  // Gemini će vratiti string koji je čisti JSON
-  return JSON.parse(aiText);
+  if (code === 429) throw new Error("QUOTA_GEMINI: Gemini kvota je trenutno potrošena.");
+  if (code !== 200 || responseData.error) {
+    throw new Error("Gemini API Error: " + JSON.stringify(responseData.error || ("HTTP " + code)));
+  }
+
+  return extractGeminiJson_(responseData);
+}
+
+// Sigurno izvuci JSON iz Gemini odgovora (hvata safety-block, prazan candidate, markdown omot)
+function extractGeminiJson_(responseData) {
+  if (responseData.promptFeedback && responseData.promptFeedback.blockReason) {
+    throw new Error("AI_BLOCKED: " + responseData.promptFeedback.blockReason);
+  }
+
+  const cand = responseData.candidates && responseData.candidates[0];
+  if (!cand) throw new Error("AI_EMPTY: nema kandidata u odgovoru");
+
+  if (cand.finishReason === "SAFETY" || cand.finishReason === "RECITATION" || cand.finishReason === "PROHIBITED_CONTENT") {
+    throw new Error("AI_BLOCKED: " + cand.finishReason);
+  }
+
+  let text = "";
+  if (cand.content && cand.content.parts && cand.content.parts.length) {
+    text = cand.content.parts.map(function (p) { return p.text || ""; }).join("");
+  }
+  text = String(text).replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  if (!text) throw new Error("AI_EMPTY: prazan tekst u odgovoru");
+
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    // Repair: uzmi sve od prvog "{" do zadnjeg "}"
+    const s = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    if (s !== -1 && end !== -1 && end > s) {
+      try {
+        return JSON.parse(text.substring(s, end + 1));
+      } catch (e2) { /* padamo na grešku ispod */ }
+    }
+    throw new Error("AI_BADJSON: " + text.substring(0, 120));
+  }
 }
 
 // ==========================================

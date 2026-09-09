@@ -390,6 +390,21 @@
             </button>
         </div>
 
+        <!-- CLOUD SYNC PROMO BANNER -->
+        <div id="cloudPromoBanner" class="cloud-promo-banner hidden">
+            <div class="cloud-promo-icon">
+                <i class="fas fa-cloud-upload-alt"></i>
+            </div>
+            <div class="cloud-promo-content">
+                <h4 data-i18n="promo_cloud_title">Osiguraj svoje podatke!</h4>
+                <p data-i18n="promo_cloud_body">Poveži se s Googleom za siguran backup i sinkronizaciju na svim
+                    uređajima.</p>
+            </div>
+            <div class="cloud-promo-chevron">
+                <i class="fas fa-chevron-right"></i>
+            </div>
+        </div>
+
         <!-- SHARK ADVISOR CARD -->
         <div id="advisorCard"
             style="background: rgba(0, 242, 255, 0.05); border: 1px solid var(--accent-cyan); border-radius: 12px; padding: 15px; margin-bottom: 20px; position: relative; overflow: hidden; cursor: pointer;">
@@ -520,8 +535,7 @@
         </div>
         <div
             style="width:100%; height:25vh; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:20px; box-sizing:border-box;">
-            <p style="color:#00A8B5; font-size:0.9rem; margin-bottom:15px; text-align:center;">Prstima zumiraj i izreži
-                dotično jelo/stavku s menija.</p>
+            <p data-i18n="crop_hint" style="color:#00A8B5; font-size:0.9rem; margin-bottom:15px; text-align:center;">Prstima zumiraj i izreži jelo. Ostavi rub tanjura ili pribor u kadru — pomaže AI-ju procijeniti veličinu porcije.</p>
             <div style="display:flex; gap:15px; width:100%; justify-content:center;">
                 <button id="btnCancelCrop" class="icon-btn"
                     style="background:#2C3E50; color:#fff; width:60px; height:60px;"><i
@@ -700,6 +714,38 @@
         </div>
     </div>
 
+    <!-- WELCOME / CLOUD SYNC MODAL -->
+    <div id="welcomeModal" class="modal hidden">
+        <div class="modal-content" style="text-align: center; padding: 30px; border-top: 5px solid var(--accent-cyan);">
+            <div style="font-size: 3rem; margin-bottom: 15px;">🦈☁️</div>
+            <h2 style="color: var(--accent-cyan); margin-bottom: 15px; letter-spacing: 1px;">DOBRODOŠLI U CLOUD!</h2>
+            <p style="color: var(--text-main); font-size: 0.95rem; line-height: 1.6; margin-bottom: 25px;">
+                Tvoj profil je spreman, ali tvoji podaci su trenutno samo na ovom uređaju. Poveži se s Googleom za
+                <strong>Premium Cloud</strong> iskustvo:
+            </p>
+            <ul
+                style="text-align: left; color: var(--text-muted); font-size: 0.85rem; margin-bottom: 30px; list-style: none; padding: 0;">
+                <li style="margin-bottom: 10px;"><i class="fas fa-check-circle" style="color: #00D084;"></i>
+                    <strong>Siguran Backup:</strong> Nikad ne gubiš podatke.
+                </li>
+                <li style="margin-bottom: 10px;"><i class="fas fa-check-circle" style="color: #00D084;"></i>
+                    <strong>Multi-Device:</strong> Prati kalorije na svim uređajima.
+                </li>
+                <li style="margin-bottom: 10px;"><i class="fas fa-check-circle" style="color: #00D084;"></i>
+                    <strong>Real-time Sync:</strong> Trenutna sinkronizacija u oblak.
+                </li>
+            </ul>
+
+            <button id="btnWelcomeConnect" class="primary-btn"
+                style="margin-bottom: 15px; background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));">
+                <i class="fab fa-google"></i> POVEŽI SE S GOOGLEOM
+            </button>
+            <button id="btnWelcomeLater" class="secondary-btn" style="width: 100%; border: none; font-size: 0.8rem;">
+                MOŽDA KASNIJE
+            </button>
+        </div>
+    </div>
+
     <script src="https://unpkg.com/html5-qrcode"></script>
     <!-- Firebase 10 SDK (Modular) -->
     <script type="importmap">
@@ -716,13 +762,13 @@
     <script type="module" src="firebase-core.js"></script>
 
     <!-- Core Databases -->
-    <script src="food_database.js?v=61"></script>
-    <script src="food_categories.js?v=61"></script>
-    <script src="food_categories_2.js?v=61"></script>
-    <script src="exercise_database.js?v=61"></script>
-    <script src="advisor_database.js?v=61"></script>
-    <script src="app_v36.js?v=61"></script>
-    <link rel="stylesheet" href="styles.css?v=61">
+    <script src="food_database.js?v=66"></script>
+    <script src="food_categories.js?v=66"></script>
+    <script src="food_categories_2.js?v=66"></script>
+    <script src="exercise_database.js?v=66"></script>
+    <script src="advisor_database.js?v=66"></script>
+    <script src="app_v36.js?v=66"></script>
+    <link rel="stylesheet" href="styles.css?v=66">
 </body>
 
 </html>

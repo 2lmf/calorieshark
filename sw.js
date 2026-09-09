@@ -1,4 +1,4 @@
-const CACHE_NAME = 'calorieshark-v62';
+const CACHE_NAME = 'calorieshark-v66';
 const ASSETS = [
     './',
     './index.html',
